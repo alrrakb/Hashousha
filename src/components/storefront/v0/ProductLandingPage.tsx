@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useState, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   ArrowRight,
@@ -69,13 +69,15 @@ export const ProductLandingPage: React.FC<ProductLandingPageProps> = ({
   const [selectedVariantId, setSelectedVariantId] = useState<string>(() => {
     return dish?.variants && dish.variants.length > 0 ? dish.variants[0].id : ''
   })
+  const [activeGalleryImage, setActiveGalleryImage] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [initialLoading, setInitialLoading] = useState(true)
   const [copied, setCopied] = useState(false)
   const [imgLoaded, setImgLoaded] = useState(false)
 
-  // Sync selected variant when dish changes
+  // Sync selected variant & reset gallery image when dish changes
   useEffect(() => {
+    setActiveGalleryImage(null)
     if (dish?.variants && dish.variants.length > 0) {
       setSelectedVariantId(dish.variants[0].id)
     } else {
@@ -372,6 +374,27 @@ export const ProductLandingPage: React.FC<ProductLandingPageProps> = ({
   const lineKey = activeVariant ? `${dish.id}__${activeVariant.id}` : dish.id
   const quantity = quantities[lineKey] ?? 0
 
+  const mainDishImage = dish.image || '/images/warak-enab.png'
+  const displayedImage = activeGalleryImage || activeVariant?.image?.trim() || mainDishImage
+
+  const galleryImages = useMemo(() => {
+    const items: { url: string; label: string }[] = []
+    const seen = new Set<string>()
+    const primaryUrl = dish.image || '/images/warak-enab.png'
+    items.push({ url: primaryUrl, label: 'الصورة الأساسية' })
+    seen.add(primaryUrl)
+    if (dish.variants && dish.variants.length > 0) {
+      for (const v of dish.variants) {
+        const vImg = v.image?.trim()
+        if (vImg && !seen.has(vImg)) {
+          seen.add(vImg)
+          items.push({ url: vImg, label: v.name })
+        }
+      }
+    }
+    return items
+  }, [dish])
+
   const handleShare = async () => {
     const url = window.location.href
     if (navigator.share) {
@@ -447,7 +470,7 @@ export const ProductLandingPage: React.FC<ProductLandingPageProps> = ({
                 <div className="absolute inset-0 skeleton-shimmer z-0" aria-hidden="true" />
               )}
               <img
-                src={dish.image || '/images/warak-enab.png'}
+                src={displayedImage}
                 alt={getOptimizedDishImageAlt(dish)}
                 onLoad={() => setImgLoaded(true)}
                 className={cn(
@@ -485,6 +508,32 @@ export const ProductLandingPage: React.FC<ProductLandingPageProps> = ({
                 })}
               </ul>
             </div>
+
+            {/* Sub-images & Variant Thumbnail Strip */}
+            {galleryImages.length > 1 && (
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                {galleryImages.map((item) => {
+                  const isActive = displayedImage === item.url
+                  return (
+                    <button
+                      key={item.url}
+                      type="button"
+                      onClick={() => setActiveGalleryImage(item.url)}
+                      title={item.label}
+                      aria-label={item.label}
+                      className={cn(
+                        'group relative size-14 sm:size-16 rounded-2xl overflow-hidden border transition-all cursor-pointer shrink-0 bg-card',
+                        isActive
+                          ? 'border-primary ring-2 ring-primary/40 shadow-md scale-105'
+                          : 'border-border/70 opacity-75 hover:opacity-100 hover:border-primary/50'
+                      )}
+                    >
+                      <img src={item.url} alt={item.label} className="h-full w-full object-cover" />
+                    </button>
+                  )
+                })}
+              </div>
+            )}
 
             {/* Royal Hospitality Guarantees */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3.5 rounded-2xl bg-card border border-primary/15 shadow-sm text-center">
@@ -544,7 +593,10 @@ export const ProductLandingPage: React.FC<ProductLandingPageProps> = ({
                         <button
                           key={v.id}
                           type="button"
-                          onClick={() => setSelectedVariantId(v.id)}
+                          onClick={() => {
+                            setSelectedVariantId(v.id)
+                            setActiveGalleryImage(v.image?.trim() || null)
+                          }}
                           className={cn(
                             "flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold transition-all border cursor-pointer",
                             isSelected

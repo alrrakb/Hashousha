@@ -14,6 +14,7 @@ import {
   Tag,
   Edit3,
   RotateCcw,
+  ImageIcon,
 } from 'lucide-react'
 import { Dish, BadgeKind, DishVariant } from '../../../types/menu'
 import { AdminCategory, AdminBadge } from '../../../types/admin'
@@ -191,6 +192,7 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
   }
 
   const [uploadingImage, setUploadingImage] = useState(false)
+  const [uploadingVariantIdx, setUploadingVariantIdx] = useState<number | null>(null)
   const [compressionBadge, setCompressionBadge] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
@@ -253,6 +255,25 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
     }
   }
 
+  const handleVariantImageFileChange = async (idx: number, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    setUploadingVariantIdx(idx)
+    setErrorMsg(null)
+
+    try {
+      const opt = await optimizeImageToWebp(file, OPTIMIZER_PRESETS.dish)
+      const publicUrl = await uploadDishImage(opt.file)
+      handleUpdateVariant(idx, { image: publicUrl })
+    } catch {
+      setErrorMsg('تعذر رفع صورة الحجم، يمكنك المحاولة مجدداً أو إدخال رابط مباشر.')
+    } finally {
+      setUploadingVariantIdx(null)
+      e.target.value = ''
+    }
+  }
+
   const handleBadgeToggle = (badgeId: BadgeKind) => {
     setBadges((prev) =>
       prev.includes(badgeId) ? prev.filter((b) => b !== badgeId) : [...prev, badgeId]
@@ -303,7 +324,12 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
       seoTitle: seoTitle.trim() || undefined,
       seoDescription: seoDescription.trim() || undefined,
       seoKeywords: seoKeywords.length > 0 ? seoKeywords : undefined,
-      variants: hasVariants && variants.length > 0 ? variants : undefined,
+      variants: hasVariants && variants.length > 0
+        ? variants.map((v) => ({
+            ...v,
+            image: v.image?.trim() || undefined,
+          }))
+        : undefined,
       highlights,
       highlightLabels: Object.keys(cleanedHighlightLabels).length > 0 ? cleanedHighlightLabels : undefined,
       showPreparationTip,
@@ -607,6 +633,59 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
                         >
                           <Trash2 className="size-4" />
                         </button>
+                      </div>
+
+                      {/* Optional Variant-Specific Image */}
+                      <div className="col-span-12 pt-2 mt-1 border-t border-border/50 flex flex-wrap items-center gap-2.5">
+                        <div className="size-10 rounded-lg border border-border/80 bg-card overflow-hidden shrink-0 flex items-center justify-center">
+                          {v.image ? (
+                            <img src={v.image} alt={v.name} className="size-full object-cover" />
+                          ) : (
+                            <ImageIcon className="size-4 text-muted-foreground/50" />
+                          )}
+                        </div>
+
+                        <label className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/5 px-2.5 py-1.5 text-[11px] font-bold text-primary hover:bg-primary/10 transition-colors cursor-pointer shrink-0">
+                          {uploadingVariantIdx === idx ? (
+                            <>
+                              <Loader2 className="size-3.5 animate-spin" />
+                              <span>جاري الرفع...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Upload className="size-3.5" />
+                              <span>{v.image ? 'تغيير صورة الحجم' : 'صورة خاصة للحجم (اختياري)'}</span>
+                            </>
+                          )}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => handleVariantImageFileChange(idx, e)}
+                            disabled={uploadingVariantIdx === idx}
+                            className="hidden"
+                          />
+                        </label>
+
+                        <input
+                          type="text"
+                          value={v.image || ''}
+                          onChange={(e) => handleUpdateVariant(idx, { image: e.target.value })}
+                          placeholder="أو رابط صورة الحجم (اختياري)"
+                          dir="ltr"
+                          className="flex-1 min-w-[140px] rounded-lg border border-border bg-card px-2.5 py-1.5 text-[11px] text-left focus:border-primary focus:outline-none"
+                        />
+
+                        {v.image && (
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateVariant(idx, { image: '' })}
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-500/20 bg-rose-50/70 px-2 py-1.5 text-[10px] font-bold text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer shrink-0"
+                            title="إزالة صورة هذا الحجم والعودة للصورة الأساسية"
+                          >
+                            <X className="size-3" />
+                            <span>إزالة</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -1233,7 +1312,7 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
 
               <button
                 type="submit"
-                disabled={saving || uploadingImage}
+                disabled={saving || uploadingImage || uploadingVariantIdx !== null}
                 className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-xs font-bold text-primary-foreground shadow-md hover:bg-primary/95 transition-all disabled:opacity-50 cursor-pointer"
               >
                 {saving ? (

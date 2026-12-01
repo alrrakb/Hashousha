@@ -50,12 +50,14 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const { quantities, add, remove } = useCart()
   const { t } = useSiteContent()
   const [selectedVariantId, setSelectedVariantId] = React.useState<string>('')
+  const [activeGalleryImage, setActiveGalleryImage] = React.useState<string | null>(null)
   const [copied, setCopied] = React.useState(false)
   const [imgLoaded, setImgLoaded] = React.useState(false)
 
   // Reset image loaded status & variant selection on modal open or dish change
   useEffect(() => {
     setImgLoaded(false)
+    setActiveGalleryImage(null)
     setSelectedVariantId(dish?.variants && dish.variants.length > 0 ? dish.variants[0].id : '')
   }, [dish?.id, isOpen])
 
@@ -64,6 +66,28 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const activeServingInfo = activeVariant?.servingInfo ?? dish?.servingInfo ?? t('dishModal.defaultServing', 'تكفي ٤-٦ أشخاص')
   const lineKey = dish ? (activeVariant ? `${dish.id}__${activeVariant.id}` : dish.id) : ''
   const quantity = lineKey ? (quantities[lineKey] ?? 0) : 0
+
+  const mainDishImage = dish?.image || '/images/warak-enab.png'
+  const displayedImage = activeGalleryImage || activeVariant?.image?.trim() || mainDishImage
+
+  const galleryImages = React.useMemo(() => {
+    if (!dish) return []
+    const items: { url: string; label: string }[] = []
+    const seen = new Set<string>()
+    const primaryUrl = dish.image || '/images/warak-enab.png'
+    items.push({ url: primaryUrl, label: 'الصورة الأساسية' })
+    seen.add(primaryUrl)
+    if (dish.variants && dish.variants.length > 0) {
+      for (const v of dish.variants) {
+        const vImg = v.image?.trim()
+        if (vImg && !seen.has(vImg)) {
+          seen.add(vImg)
+          items.push({ url: vImg, label: v.name })
+        }
+      }
+    }
+    return items
+  }, [dish])
 
   // Culinary Highlights to display for this specific dish (dynamically computed per dish with local persistence fallback)
   const activeHighlights = (() => {
@@ -184,24 +208,51 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             <div className="overflow-y-auto flex-1 relative flex flex-col">
               {/* Compact Header Lockup with Square Thumbnail, Details & Actions */}
               <div className="relative flex items-start gap-3 sm:gap-5 p-3.5 sm:p-6 border-b border-primary/15">
-                {/* Square Thumbnail Box */}
-                <div className="relative size-20 sm:size-28 md:size-32 rounded-xl sm:rounded-2xl overflow-hidden shrink-0 border border-primary/20 bg-secondary/60 shadow-md">
-                  {!imgLoaded && (
-                    <div className="absolute inset-0 skeleton-shimmer z-0" aria-hidden="true" />
-                  )}
-                  <img
-                    src={dish.image || '/images/warak-enab.png'}
-                    alt={getOptimizedDishImageAlt(dish)}
-                    onLoad={() => setImgLoaded(true)}
-                    className={cn(
-                      'relative z-10 h-full w-full object-cover transition-transform duration-500 hover:scale-105',
-                      !imgLoaded ? 'opacity-0' : 'opacity-100',
-                      !dish.inStock && 'grayscale opacity-75'
+                {/* Image Column: Main Square Box + Sub-image Thumbnails */}
+                <div className="flex flex-col gap-2 shrink-0">
+                  <div className="relative size-20 sm:size-28 md:size-32 rounded-xl sm:rounded-2xl overflow-hidden border border-primary/20 bg-secondary/60 shadow-md">
+                    {!imgLoaded && (
+                      <div className="absolute inset-0 skeleton-shimmer z-0" aria-hidden="true" />
                     )}
-                  />
-                  {!dish.inStock && (
-                    <div className="absolute inset-x-0 bottom-0 bg-rose-950/90 text-rose-200 text-[9px] sm:text-[10px] font-bold text-center py-0.5 z-20">
-                      {t('dishModal.soldOutBtn', 'نفد اليوم')}
+                    <img
+                      src={displayedImage}
+                      alt={getOptimizedDishImageAlt(dish)}
+                      onLoad={() => setImgLoaded(true)}
+                      className={cn(
+                        'relative z-10 h-full w-full object-cover transition-transform duration-500 hover:scale-105',
+                        !imgLoaded ? 'opacity-0' : 'opacity-100',
+                        !dish.inStock && 'grayscale opacity-75'
+                      )}
+                    />
+                    {!dish.inStock && (
+                      <div className="absolute inset-x-0 bottom-0 bg-rose-950/90 text-rose-200 text-[9px] sm:text-[10px] font-bold text-center py-0.5 z-20">
+                        {t('dishModal.soldOutBtn', 'نفد اليوم')}
+                      </div>
+                    )}
+                  </div>
+
+                  {galleryImages.length > 1 && (
+                    <div className="flex flex-wrap items-center gap-1.5 max-w-[5rem] sm:max-w-[7rem] md:max-w-[8rem]">
+                      {galleryImages.map((item) => {
+                        const isActive = displayedImage === item.url
+                        return (
+                          <button
+                            key={item.url}
+                            type="button"
+                            onClick={() => setActiveGalleryImage(item.url)}
+                            title={item.label}
+                            aria-label={item.label}
+                            className={cn(
+                              'relative size-8 sm:size-9 rounded-lg overflow-hidden border transition-all cursor-pointer shrink-0',
+                              isActive
+                                ? 'border-primary ring-2 ring-primary/40 shadow-sm scale-105'
+                                : 'border-border/70 opacity-75 hover:opacity-100 hover:border-primary/50'
+                            )}
+                          >
+                            <img src={item.url} alt={item.label} className="h-full w-full object-cover" />
+                          </button>
+                        )
+                      })}
                     </div>
                   )}
                 </div>
@@ -300,7 +351,10 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     <button
                       key={v.id}
                       type="button"
-                      onClick={() => setSelectedVariantId(v.id)}
+                      onClick={() => {
+                        setSelectedVariantId(v.id)
+                        setActiveGalleryImage(v.image?.trim() || null)
+                      }}
                       className={cn(
                         "flex flex-col items-start gap-1 p-3 rounded-2xl border text-right transition-all cursor-pointer",
                         isSelected

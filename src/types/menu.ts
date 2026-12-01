@@ -20,6 +20,7 @@ export interface DishVariant {
   englishName?: string
   price: number
   servingInfo?: string    // e.g. "تكفي شخص واحد", "تكفي 4-6 أشخاص", "تكفي 8-10 أشخاص"
+  image?: string          // Optional variant-specific image URL
   inStock?: boolean
 }
 
