@@ -348,6 +348,25 @@ export const ProductLandingPage: React.FC<ProductLandingPageProps> = ({
     }
   }, [dish])
 
+  const galleryImages = useMemo(() => {
+    if (!dish) return []
+    const items: { url: string; label: string }[] = []
+    const seen = new Set<string>()
+    const primaryUrl = dish.image || '/images/warak-enab.png'
+    items.push({ url: primaryUrl, label: 'الصورة الأساسية' })
+    seen.add(primaryUrl)
+    if (dish.variants && dish.variants.length > 0) {
+      for (const v of dish.variants) {
+        const vImg = v.image?.trim()
+        if (vImg && !seen.has(vImg)) {
+          seen.add(vImg)
+          items.push({ url: vImg, label: v.name })
+        }
+      }
+    }
+    return items
+  }, [dish])
+
   if (initialLoading || (loading && !dish)) {
     return <ProductLandingSkeleton />
   }
@@ -376,24 +395,6 @@ export const ProductLandingPage: React.FC<ProductLandingPageProps> = ({
 
   const mainDishImage = dish.image || '/images/warak-enab.png'
   const displayedImage = activeGalleryImage || activeVariant?.image?.trim() || mainDishImage
-
-  const galleryImages = useMemo(() => {
-    const items: { url: string; label: string }[] = []
-    const seen = new Set<string>()
-    const primaryUrl = dish.image || '/images/warak-enab.png'
-    items.push({ url: primaryUrl, label: 'الصورة الأساسية' })
-    seen.add(primaryUrl)
-    if (dish.variants && dish.variants.length > 0) {
-      for (const v of dish.variants) {
-        const vImg = v.image?.trim()
-        if (vImg && !seen.has(vImg)) {
-          seen.add(vImg)
-          items.push({ url: vImg, label: v.name })
-        }
-      }
-    }
-    return items
-  }, [dish])
 
   const handleShare = async () => {
     const url = window.location.href
