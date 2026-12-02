@@ -11,6 +11,7 @@ import {
   Users,
   UtensilsCrossed,
   Sparkles,
+  ZoomIn,
 } from 'lucide-react'
 import { Dish } from '../../../types/menu'
 import { useCart } from '../../cart-context'
@@ -51,6 +52,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const { t } = useSiteContent()
   const [selectedVariantId, setSelectedVariantId] = React.useState<string>('')
   const [activeGalleryImage, setActiveGalleryImage] = React.useState<string | null>(null)
+  const [isImageLightboxOpen, setIsImageLightboxOpen] = React.useState(false)
   const [copied, setCopied] = React.useState(false)
   const [imgLoaded, setImgLoaded] = React.useState(false)
 
@@ -58,6 +60,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   useEffect(() => {
     setImgLoaded(false)
     setActiveGalleryImage(null)
+    setIsImageLightboxOpen(false)
     setSelectedVariantId(dish?.variants && dish.variants.length > 0 ? dish.variants[0].id : '')
   }, [dish?.id, isOpen])
 
@@ -154,16 +157,20 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     }
   }, [isOpen, dish])
 
-  // Handle ESC key to close
+  // Handle ESC key to close (lightbox first if open, otherwise modal)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isOpen) {
-        onClose()
+        if (isImageLightboxOpen) {
+          setIsImageLightboxOpen(false)
+        } else {
+          onClose()
+        }
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen, onClose])
+  }, [isOpen, isImageLightboxOpen, onClose])
 
   const handleShare = async () => {
     if (!dish) return
@@ -186,7 +193,8 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   }
 
   return (
-    <AnimatePresence>
+    <>
+      <AnimatePresence>
       {isOpen && dish && (
         <motion.div
           key="product-detail-dialog-root"
@@ -210,7 +218,13 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               <div className="relative flex items-start gap-3 sm:gap-5 p-3.5 sm:p-6 border-b border-primary/15">
                 {/* Image Column: Main Square Box + Sub-image Thumbnails */}
                 <div className="flex flex-col gap-2 shrink-0">
-                  <div className="relative size-20 sm:size-28 md:size-32 rounded-xl sm:rounded-2xl overflow-hidden border border-primary/20 bg-secondary/60 shadow-md">
+                  <button
+                    type="button"
+                    onClick={() => setIsImageLightboxOpen(true)}
+                    title="اضغط لتكبير الصورة وعرض التفاصيل"
+                    aria-label="تكبير صورة المنتج"
+                    className="group relative size-20 sm:size-28 md:size-32 rounded-xl sm:rounded-2xl overflow-hidden border border-primary/20 bg-secondary/60 shadow-md cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  >
                     {!imgLoaded && (
                       <div className="absolute inset-0 skeleton-shimmer z-0" aria-hidden="true" />
                     )}
@@ -219,17 +233,23 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       alt={getOptimizedDishImageAlt(dish)}
                       onLoad={() => setImgLoaded(true)}
                       className={cn(
-                        'relative z-10 h-full w-full object-cover transition-transform duration-500 hover:scale-105',
+                        'relative z-10 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105',
                         !imgLoaded ? 'opacity-0' : 'opacity-100',
                         !dish.inStock && 'grayscale opacity-75'
                       )}
                     />
+                    <span
+                      className="absolute top-1.5 left-1.5 z-20 flex size-6 items-center justify-center rounded-full bg-black/55 text-white opacity-80 group-hover:opacity-100 group-hover:bg-primary transition-all shadow-sm"
+                      aria-hidden="true"
+                    >
+                      <ZoomIn className="size-3.5" />
+                    </span>
                     {!dish.inStock && (
                       <div className="absolute inset-x-0 bottom-0 bg-rose-950/90 text-rose-200 text-[9px] sm:text-[10px] font-bold text-center py-0.5 z-20">
                         {t('dishModal.soldOutBtn', 'نفد اليوم')}
                       </div>
                     )}
-                  </div>
+                  </button>
 
                   {galleryImages.length > 1 && (
                     <div className="flex flex-wrap items-center gap-1.5 max-w-[5rem] sm:max-w-[7rem] md:max-w-[8rem]">
@@ -504,5 +524,86 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   </motion.div>
 )}
 </AnimatePresence>
-)
+
+      {/* Enlarged Image Lightbox Popup (Home Modal Only) */}
+      <AnimatePresence>
+        {isOpen && dish && isImageLightboxOpen && (
+          <motion.div
+            key="product-image-lightbox"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={() => setIsImageLightboxOpen(false)}
+            className="fixed inset-0 z-[80] flex flex-col items-center justify-center p-4 sm:p-6 bg-black/85 backdrop-blur-md"
+            dir="rtl"
+          >
+            <motion.div
+              initial={{ scale: 0.92, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.92, opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative flex flex-col items-center max-w-3xl w-full gap-3"
+            >
+              {/* Top Bar: Dish Name & Close Button */}
+              <div className="w-full flex items-center justify-between gap-3 text-white px-1">
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-black truncate">{dish.name}</h3>
+                  {galleryImages.find((g) => g.url === displayedImage)?.label && (
+                    <p className="text-[11px] text-white/75 truncate">
+                      {galleryImages.find((g) => g.url === displayedImage)?.label}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsImageLightboxOpen(false)}
+                  aria-label="إغلاق تكبير الصورة"
+                  className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 transition-colors cursor-pointer"
+                >
+                  <X className="size-5" />
+                </button>
+              </div>
+
+              {/* Large Image Frame */}
+              <div className="relative w-full overflow-hidden rounded-3xl border border-white/15 bg-black/40 shadow-2xl flex items-center justify-center">
+                <img
+                  src={displayedImage}
+                  alt={getOptimizedDishImageAlt(dish)}
+                  className="max-h-[75vh] w-full object-contain"
+                />
+              </div>
+
+              {/* Optional Thumbnails Strip inside Lightbox */}
+              {galleryImages.length > 1 && (
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  {galleryImages.map((item) => {
+                    const isActive = displayedImage === item.url
+                    return (
+                      <button
+                        key={item.url}
+                        type="button"
+                        onClick={() => setActiveGalleryImage(item.url)}
+                        title={item.label}
+                        aria-label={item.label}
+                        className={cn(
+                          'relative size-12 sm:size-14 rounded-xl overflow-hidden border transition-all cursor-pointer shrink-0',
+                          isActive
+                            ? 'border-primary ring-2 ring-primary shadow-md scale-105'
+                            : 'border-white/25 opacity-70 hover:opacity-100'
+                        )}
+                      >
+                        <img src={item.url} alt={item.label} className="h-full w-full object-cover" />
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
+  )
 }
